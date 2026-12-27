@@ -227,15 +227,123 @@ jobs:
           fi
           chmod +x src-tauri/gen/android/gradlew
 
-          GRADLE_FILE="src-tauri/gen/android/app/build.gradle.kts"
-          if [ -f "$GRADLE_FILE" ]; then
-            COMPILE_SDK="$(grep -Eo 'compileSdk\s*=\s*[0-9]+' "$GRADLE_FILE" | grep -Eo '[0-9]+' | head -n 1 || true)"
-            if [ -n "$COMPILE_SDK" ] && [ ! -d "$ANDROID_HOME/platforms/android-$COMPILE_SDK" ]; then
-              echo "Installing missing platform android-$COMPILE_SDK required by Gradle"
-              SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
-              "$SDKMANAGER" "platforms;android-$COMPILE_SDK" "build-tools;${COMPILE_SDK}.0.0" || "$SDKMANAGER" "platforms;android-$COMPILE_SDK"
+          echo "Installed Android SDK platforms before adjustment:"
+          ls -1 "$ANDROID_HOME/platforms" 2>/dev/null || true
+
+          GRADLE_FILE=""
+          for candidate_file in "src-tauri/gen/android/app/build.gradle.kts" "src-tauri/gen/android/app/build.gradle"; do
+            if [ -f "$candidate_file" ]; then
+              GRADLE_FILE="$candidate_file"
+              break
+            fi
+          done
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "::error::Could not find Android app Gradle file under src-tauri/gen/android/app/"
+            exit 1
+          fi
+
+          CURRENT_SDK="$(grep -Eo '(compileSdk|compileSdkVersion)[[:space:]]*(=[[:space:]]*|\([[:space:]]*|[[:space:]]+)[0-9]+' "$GRADLE_FILE" | grep -Eo '[0-9]+' | head -n 1 || true)"
+          if [ -z "$CURRENT_SDK" ]; then
+            CURRENT_SDK="$(grep -Eo 'release\([[:space:]]*[0-9]+[[:space:]]*\)' "$GRADLE_FILE" | grep -Eo '[0-9]+' | head -n 1 || true)"
+          fi
+          echo "Detected Gradle compileSdk in $GRADLE_FILE: ${CURRENT_SDK:-unknown}"
+
+          TARGET_SDK=""
+          if [ -n "$CURRENT_SDK" ] && [ -d "$ANDROID_HOME/platforms/android-$CURRENT_SDK" ]; then
+            TARGET_SDK="$CURRENT_SDK"
+            echo "Required platform android-$TARGET_SDK is already installed."
+          else
+            # Pick the best available stable SDK platform (never force unavailable preview/newer SDKs like android-37)
+            for candidate in 36 35 34; do
+              if [ -d "$ANDROID_HOME/platforms/android-$candidate" ]; then
+                TARGET_SDK="$candidate"
+                break
+              fi
+            done
+
+            if [ -z "$TARGET_SDK" ] && [ -d "$ANDROID_HOME/platforms" ]; then
+              TARGET_SDK="$(ls -1 "$ANDROID_HOME/platforms" | sed -n 's/^android-\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1 || true)"
+            fi
+
+            SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+            if [ -z "$TARGET_SDK" ] && [ -x "$SDKMANAGER" ]; then
+              for candidate in 36 35 34; do
+                echo "Attempting to install stable platform platforms;android-$candidate"
+                if "$SDKMANAGER" "platforms;android-$candidate"; then
+                  TARGET_SDK="$candidate"
+                  break
+                fi
+              done
+            fi
+
+            if [ -z "$TARGET_SDK" ] || [ ! -d "$ANDROID_HOME/platforms/android-$TARGET_SDK" ]; then
+              echo "::error::No usable Android SDK platform found under $ANDROID_HOME/platforms"
+              exit 1
+            fi
+
+            # Prefer android-36 over android-35 only if already installed or installable without failing
+            if [ "$TARGET_SDK" -lt 36 ] && [ -x "$SDKMANAGER" ] && [ "${CURRENT_SDK:-0}" -ge 36 ]; then
+              echo "Checking whether platforms;android-36 is available via sdkmanager..."
+              if "$SDKMANAGER" "platforms;android-36" && [ -d "$ANDROID_HOME/platforms/android-36" ]; then
+                TARGET_SDK="36"
+              else
+                echo "platforms;android-36 unavailable; keeping installed android-$TARGET_SDK"
+              fi
             fi
           fi
+
+          # Best-effort build-tools check matching TARGET_SDK (do not fail if unavailable)
+          if [ ! -d "$ANDROID_HOME/build-tools/${TARGET_SDK}.0.0" ]; then
+            SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+            if [ -x "$SDKMANAGER" ]; then
+              "$SDKMANAGER" "build-tools;${TARGET_SDK}.0.0" || echo "build-tools;${TARGET_SDK}.0.0 unavailable; letting Gradle use installed build-tools"
+            fi
+          fi
+
+          if [ "$CURRENT_SDK" != "$TARGET_SDK" ]; then
+            echo "Patching compileSdk and targetSdk in $GRADLE_FILE to $TARGET_SDK"
+            python3 - "$GRADLE_FILE" "$TARGET_SDK" <<'PYEOF'
+          import re
+          import sys
+
+          path = sys.argv[1]
+          sdk = sys.argv[2]
+
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          updated = content
+          # Matches Kotlin/Groovy DSL: compileSdk = 37, targetSdk = 37, compileSdk 37, targetSdkVersion(37), etc.
+          updated = re.sub(
+              r"^([ \t]*(?:compileSdk|targetSdk)(?:Version)?(?:[ \t]*=[ \t]*|[ \t]*\([ \t]*|[ \t]+))(\d+)([ \t]*\))?",
+              lambda m: f"{m.group(1)}{sdk}{m.group(3) or ''}",
+              updated,
+              flags=re.MULTILINE,
+          )
+          # Matches AGP release DSL: version = release(37)
+          updated = re.sub(
+              r"^([ \t]*version[ \t]*=[ \t]*release[ \t]*\([ \t]*)(\d+)([ \t]*\))",
+              lambda m: f"{m.group(1)}{sdk}{m.group(3)}",
+              updated,
+              flags=re.MULTILINE,
+          )
+
+          if updated != content:
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(updated)
+              print(f"Updated {path} to SDK {sdk}:")
+              for line in updated.splitlines():
+                  if re.search(r"\b(compileSdk|targetSdk)(Version)?\b|release\(", line):
+                      print("  " + line.strip())
+          else:
+              print(f"No compileSdk/targetSdk numeric assignments changed in {path}")
+          PYEOF
+          fi
+
+          echo "Final Android SDK platform selected: android-$TARGET_SDK"
+          echo "Available platforms:"
+          ls -1 "$ANDROID_HOME/platforms" 2>/dev/null || true
 
       - name: Build Android debug APK
         shell: bash
