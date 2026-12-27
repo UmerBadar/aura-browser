@@ -44,7 +44,7 @@ export function Sidebar({
 
   return (
     <aside
-      className={`glass-sidebar relative flex flex-col shrink-0 h-full border-r border-[var(--glass-border)] transition-all duration-200 ease-out select-none ${
+      className={`hidden md:flex glass-sidebar relative flex-col shrink-0 h-full border-r border-[var(--glass-border)] transition-all duration-200 ease-out select-none ${
         collapsed ? 'w-[64px]' : 'w-[252px]'
       }`}
       aria-label="Vertical tabs sidebar"

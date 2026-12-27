@@ -82,12 +82,12 @@ export function BrowserViewport({
             ? { width: pane === 'primary' ? `${splitRatio}%` : `${100 - splitRatio}%` }
             : undefined
         }
-        className={`relative flex flex-col min-w-0 min-h-0 h-full rounded-[16px] overflow-hidden bg-white dark:bg-[#131722] border transition-shadow duration-150 ${
+        className={`relative flex flex-col min-w-0 min-h-0 h-full md:rounded-[16px] overflow-hidden bg-white dark:bg-[#131722] md:border transition-shadow duration-150 ${
           showSplitHeader ? 'shrink-0' : 'flex-1 w-full'
         } ${
           showSplitHeader && isFocused
-            ? 'border-blue-500/35 shadow-[0_8px_30px_-14px_rgba(79,110,247,0.22)] dark:shadow-[0_12px_36px_-14px_rgba(0,0,0,0.65)]'
-            : 'border-slate-900/8 dark:border-white/9 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)] dark:shadow-[0_10px_30px_-14px_rgba(0,0,0,0.5)]'
+            ? 'md:border-blue-500/35 md:shadow-[0_8px_30px_-14px_rgba(79,110,247,0.22)] dark:md:shadow-[0_12px_36px_-14px_rgba(0,0,0,0.65)]'
+            : 'md:border-slate-900/8 dark:md:border-white/9 md:shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)] dark:md:shadow-[0_10px_30px_-14px_rgba(0,0,0,0.5)]'
         }`}
       >
         {tab?.isLoading && (
@@ -193,37 +193,51 @@ export function BrowserViewport({
     );
   };
 
+  const activeMobileTab =
+    splitView && focusedPane === 'secondary' && secondaryTab
+      ? secondaryTab
+      : primaryTab;
+
   return (
     <main
       ref={containerRef}
-      className={`flex-1 flex min-w-0 min-h-0 h-full p-2.5 sm:p-3 overflow-hidden ${
+      className={`flex-1 flex min-w-0 min-h-0 h-full p-0 md:p-3 overflow-hidden ${
         isDragging ? 'select-none cursor-col-resize' : ''
       }`}
     >
       {splitView && secondaryTab ? (
-        <div className="flex-1 flex min-w-0 min-h-0 h-full items-stretch">
-          {renderPane(primaryTab, 'primary', true)}
-
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize split view"
-            onPointerDown={handlePointerDown}
-            onDoubleClick={() => setSplitRatio(50)}
-            title="Drag to resize · Double-click to reset"
-            className="group relative flex items-center justify-center w-3 shrink-0 cursor-col-resize touch-none"
-          >
-            <div
-              className={`w-1 h-12 rounded-full transition-colors ${
-                isDragging
-                  ? 'bg-blue-500'
-                  : 'bg-slate-400/35 dark:bg-white/18 group-hover:bg-blue-500/75'
-              }`}
-            />
+        <>
+          <div className="flex md:hidden flex-1 min-w-0 min-h-0 h-full">
+            {renderPane(
+              activeMobileTab,
+              focusedPane === 'secondary' && secondaryTab ? 'secondary' : 'primary',
+              false
+            )}
           </div>
+          <div className="hidden md:flex flex-1 min-w-0 min-h-0 h-full items-stretch">
+            {renderPane(primaryTab, 'primary', true)}
 
-          {renderPane(secondaryTab, 'secondary', true)}
-        </div>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize split view"
+              onPointerDown={handlePointerDown}
+              onDoubleClick={() => setSplitRatio(50)}
+              title="Drag to resize · Double-click to reset"
+              className="group relative flex items-center justify-center w-3 shrink-0 cursor-col-resize touch-none"
+            >
+              <div
+                className={`w-1 h-12 rounded-full transition-colors ${
+                  isDragging
+                    ? 'bg-blue-500'
+                    : 'bg-slate-400/35 dark:bg-white/18 group-hover:bg-blue-500/75'
+                }`}
+              />
+            </div>
+
+            {renderPane(secondaryTab, 'secondary', true)}
+          </div>
+        </>
       ) : (
         renderPane(primaryTab, 'primary', false)
       )}

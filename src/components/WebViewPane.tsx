@@ -118,6 +118,7 @@ export function WebViewPane({
   const host = getHostname(tab.url);
   const isSecure = tab.url.startsWith('https://');
   const canOpenTauriWindow = platform === 'tauri' && !isMobile;
+  const isTauriMobile = platform === 'tauri' && isMobile;
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(tab.url).catch(() => {});
@@ -136,9 +137,66 @@ export function WebViewPane({
     }
   };
 
+  const handleOpenInMobileWebview = async () => {
+    setWindowError(null);
+    const invoke = window.__TAURI_INTERNALS__?.invoke ?? window.__TAURI__?.core?.invoke;
+    if (invoke) {
+      try {
+        await invoke('navigate_main_webview', { url: tab.url });
+        return;
+      } catch {
+        // Fall through to direct WebView location navigation
+      }
+    }
+    window.location.href = tab.url;
+  };
+
+  if (isTauriMobile) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full px-5 py-10 text-center bg-gradient-to-b from-white/70 to-slate-50/60 dark:from-[#131722] dark:to-[#10141f]">
+        <div className="w-full max-w-[400px] rounded-2xl border border-slate-900/8 dark:border-white/10 bg-white/90 dark:bg-[#1a2030]/90 p-6 shadow-[0_12px_36px_-18px_rgba(15,23,42,0.18)]">
+          <span className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-slate-900/[0.05] dark:bg-white/[0.08] mb-3.5">
+            <Globe className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          </span>
+
+          <h2 className="font-display font-semibold text-[17px] text-slate-900 dark:text-white truncate">
+            {host || tab.title}
+          </h2>
+
+          <p className="mt-1.5 text-[12px] font-mono text-slate-500 dark:text-slate-400 truncate">
+            {tab.url}
+          </p>
+
+          <p className="mt-3 text-[13px] text-slate-500 dark:text-slate-400">
+            Ready to load inside Aura Browser.
+          </p>
+
+          <div className="mt-5 flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate(NEW_TAB_URL)}
+              className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl text-[13px] font-medium bg-slate-900/[0.05] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Home
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleOpenInMobileWebview()}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl text-[13px] font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 cursor-pointer"
+            >
+              <Globe className="w-4 h-4" />
+              Open Page
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6 py-12 text-center bg-gradient-to-b from-white/70 to-slate-50/60 dark:from-[#131722] dark:to-[#10141f]">
-      <div className="w-full max-w-[480px] rounded-2xl border border-slate-900/8 dark:border-white/10 bg-white/90 dark:bg-[#1a2030]/90 p-7 shadow-[0_12px_36px_-18px_rgba(15,23,42,0.18)]">
+    <div className="flex flex-col items-center justify-center h-full px-4 sm:px-6 py-10 sm:py-12 text-center bg-gradient-to-b from-white/70 to-slate-50/60 dark:from-[#131722] dark:to-[#10141f]">
+      <div className="w-full max-w-[480px] rounded-2xl border border-slate-900/8 dark:border-white/10 bg-white/90 dark:bg-[#1a2030]/90 p-6 sm:p-7 shadow-[0_12px_36px_-18px_rgba(15,23,42,0.18)]">
         <span className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-slate-900/[0.05] dark:bg-white/[0.08] mb-4">
           <Globe className="w-6 h-6 text-slate-600 dark:text-slate-300" />
         </span>
@@ -155,9 +213,7 @@ export function WebViewPane({
         <p className="mt-4 text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
           {canOpenTauriWindow
             ? 'Open this destination in a native Aura WebView window or in your default browser.'
-            : isMobile
-              ? 'Open this page externally in your device browser.'
-              : 'Live embedded pages run natively inside the Tauri desktop or Electron shell.'}
+            : 'Live embedded pages run natively inside the Tauri or Electron app.'}
         </p>
 
         {windowError && (

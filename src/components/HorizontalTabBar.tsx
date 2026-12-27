@@ -24,7 +24,7 @@ export function HorizontalTabBar({
   onNewBurnTab,
 }: HorizontalTabBarProps) {
   return (
-    <div className="glass-sidebar flex items-center gap-2 px-3 h-10 shrink-0 border-b border-[var(--glass-border)]">
+    <div className="hidden md:flex glass-sidebar items-center gap-2 px-3 h-10 shrink-0 border-b border-[var(--glass-border)]">
       {/* Horizontal tabs */}
       <div className="flex-1 flex items-center gap-1 overflow-x-auto aura-scroll min-w-0">
         {tabs.map((tab) => {

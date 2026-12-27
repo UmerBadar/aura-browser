@@ -19,7 +19,9 @@ import type {
 import type { ElectronWebviewElement } from './types/electron';
 import {
   getHostname,
+  isMobileRuntime,
   isNewTabUrl,
+  isTauriRuntime,
   NEW_TAB_URL,
   resolveNavigationTarget,
 } from './utils/url';
@@ -27,6 +29,7 @@ import { Sidebar } from './components/Sidebar';
 import { HorizontalTabBar } from './components/HorizontalTabBar';
 import { TopBar } from './components/TopBar';
 import { BrowserViewport } from './components/BrowserViewport';
+import { MobileBottomBar } from './components/MobileBottomBar';
 import { SettingsModal } from './components/SettingsModal';
 import { CommandPalette } from './components/CommandPalette';
 
@@ -291,6 +294,45 @@ export default function App() {
           ? secondaryTab
           : primaryTab;
 
+      const openInTauriMobileWebview = () => {
+        if (!isTauriRuntime() || !isMobileRuntime() || isNewTabUrl(target.url)) return;
+        const shouldRecord = !targetTab?.isBurn;
+        if (shouldRecord) {
+          try {
+            const nextHistoryItems: BrowsingHistoryItem[] = [
+              {
+                id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                title: target.title,
+                url: target.url,
+                visitedAt: Date.now(),
+              },
+              ...historyItems.filter((h) => h.url !== target.url).slice(0, 99),
+            ];
+            localStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({
+                settings,
+                shortcuts,
+                bookmarks,
+                historyItems: nextHistoryItems,
+                downloads,
+              } satisfies SavedState)
+            );
+          } catch {
+            // ignore storage errors before navigation
+          }
+        }
+
+        const invoke = window.__TAURI_INTERNALS__?.invoke ?? window.__TAURI__?.core?.invoke;
+        if (invoke) {
+          invoke('navigate_main_webview', { url: target.url }).catch(() => {
+            window.location.href = target.url;
+          });
+        } else {
+          window.location.href = target.url;
+        }
+      };
+
       if (!targetTab) {
         if (isNewTabUrl(target.url)) return;
         const created = createEmptyTab(false);
@@ -306,6 +348,7 @@ export default function App() {
         setActiveTabId(tabWithTarget.id);
         setFocusedPane('primary');
         recordHistory(target.url, target.title);
+        openInTauriMobileWebview();
         return;
       }
 
@@ -328,9 +371,15 @@ export default function App() {
       if (!isNewTabUrl(target.url) && !targetTab.isBurn) {
         recordHistory(target.url, target.title);
       }
+
+      openInTauriMobileWebview();
     },
     [
-      settings.searchEngine,
+      settings,
+      shortcuts,
+      bookmarks,
+      historyItems,
+      downloads,
       focusedPane,
       splitView,
       secondaryTab,
@@ -578,7 +627,7 @@ export default function App() {
 
   return (
     <div
-      className={`h-screen w-screen overflow-hidden flex flex-col transition-colors duration-200 ${
+      className={`h-[100dvh] w-full overflow-hidden flex flex-col transition-colors duration-200 ${
         settings.theme === 'dark'
           ? 'aura-canvas-dark text-slate-100'
           : 'aura-canvas-light text-slate-900'
@@ -709,6 +758,31 @@ export default function App() {
         />
       </div>
 
+      <MobileBottomBar
+        tabs={tabs}
+        activeTabId={activeTabId}
+        canGoBack={Boolean(focusedTab && focusedTab.historyIndex > 0)}
+        canGoForward={Boolean(
+          focusedTab && focusedTab.historyIndex < focusedTab.history.length - 1
+        )}
+        downloads={downloads}
+        onBack={handleBack}
+        onForward={handleForward}
+        onHome={() => handleNavigate(NEW_TAB_URL)}
+        onSelectTab={handleSelectTab}
+        onCloseTab={handleCloseTab}
+        onNewTab={() => createNewTab()}
+        onNewBurnTab={() => createNewTab(undefined, true)}
+        onRemoveDownload={(id) =>
+          setDownloads((prev) => prev.filter((d) => d.id !== id))
+        }
+        onClearDownloads={() => {
+          setDownloads([]);
+          showToast('Downloads list cleared');
+        }}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
@@ -743,7 +817,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[12.5px] font-medium shadow-lg animate-popover pointer-events-none"
+          className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[12.5px] font-medium shadow-lg animate-popover pointer-events-none whitespace-nowrap"
         >
           {toast}
         </div>

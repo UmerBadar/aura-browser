@@ -69,30 +69,30 @@ export function NewTabPage({
   };
 
   return (
-    <div className="relative flex flex-col items-center justify-center min-h-full px-6 py-12 bg-gradient-to-b from-white/60 via-slate-50/40 to-blue-50/35 dark:from-[#121622] dark:via-[#10141e] dark:to-[#131826]">
-      <div className="w-full max-w-[680px] flex flex-col items-center text-center">
-        <div className="font-display font-semibold text-[54px] sm:text-[68px] leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">
+    <div className="relative flex flex-col items-center justify-center min-h-full px-4 sm:px-6 py-8 sm:py-12 bg-gradient-to-b from-white/60 via-slate-50/40 to-blue-50/35 dark:from-[#121622] dark:via-[#10141e] dark:to-[#131826]">
+      <div className="w-full max-w-[680px] min-w-0 flex flex-col items-center text-center">
+        <div className="font-display font-semibold text-[48px] sm:text-[68px] leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">
           {formattedTime}
         </div>
-        <p className="mt-2.5 text-[14px] text-slate-500 dark:text-slate-400">
+        <p className="mt-2.5 text-[13px] sm:text-[14px] text-slate-500 dark:text-slate-400">
           {greeting} <span aria-hidden="true">·</span> {formattedDate}
         </p>
 
-        <form onSubmit={handleSearch} className="w-full max-w-[540px] mt-8">
-          <div className="flex items-center gap-3 h-13 px-4 rounded-2xl bg-white dark:bg-[#1a2030] border border-slate-900/10 dark:border-white/12 shadow-[0_8px_28px_-12px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)] focus-within:ring-2 focus-within:ring-blue-500/25 focus-within:border-blue-500/50 transition-all">
-            <Search className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+        <form onSubmit={handleSearch} className="w-full max-w-[540px] min-w-0 mt-6 sm:mt-8">
+          <div className="flex items-center gap-2 sm:gap-3 w-full min-w-0 h-12 sm:h-13 pl-3.5 pr-2 sm:px-4 rounded-2xl overflow-hidden bg-white dark:bg-[#1a2030] border border-slate-900/10 dark:border-white/12 shadow-[0_8px_28px_-12px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)] focus-within:ring-2 focus-within:ring-blue-500/25 focus-within:border-blue-500/50 transition-all">
+            <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-slate-400 shrink-0" />
             <input
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search the web or enter a URL..."
               aria-label="New tab search"
-              className="flex-1 bg-transparent text-[14.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
+              className="flex-1 w-full min-w-0 bg-transparent text-[14px] sm:text-[14.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
             />
             <button
               type="submit"
               aria-label="Submit search"
-              className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 transition-opacity cursor-pointer shrink-0"
             >
               <ArrowRight className="w-4 h-4" />
             </button>

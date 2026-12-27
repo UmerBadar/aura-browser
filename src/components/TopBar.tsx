@@ -185,10 +185,11 @@ export function TopBar({
   return (
     <header
       ref={barRef}
-      className="glass-surface relative z-30 flex items-center justify-between gap-3 h-[54px] px-3.5 shrink-0 border-b border-[var(--glass-border)]"
+      className="glass-surface pt-safe px-safe relative z-30 shrink-0 border-b border-[var(--glass-border)]"
     >
-      {/* Left: Navigation buttons */}
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center justify-between gap-2 md:gap-3 h-[50px] md:h-[54px] px-2.5 sm:px-3.5 min-w-0">
+      {/* Left: Desktop navigation buttons */}
+      <div className="hidden md:flex items-center gap-1 shrink-0">
         {sidebarToggleVisible && (
           <button
             type="button"
@@ -244,10 +245,10 @@ export function TopBar({
         </div>
       </div>
 
-      {/* Center: Floating pill Address Bar / Omnibox */}
-      <div className="relative flex-1 max-w-[620px] min-w-[180px] mx-auto">
+      {/* Center: Floating pill Address Bar / Omnibox (full width on mobile) */}
+      <div className="relative flex-1 w-full min-w-0 md:max-w-[620px] md:mx-auto">
         <div
-          className={`flex items-center gap-2 h-9 px-3 rounded-full border transition-all duration-150 ${
+          className={`flex items-center gap-1.5 sm:gap-2 h-9 px-2.5 sm:px-3 rounded-full border transition-all duration-150 min-w-0 overflow-hidden ${
             isEditingUrl
               ? 'bg-white dark:bg-[#191f2e] border-blue-500/50 ring-2 ring-blue-500/15 shadow-sm'
               : 'bg-white/75 dark:bg-white/[0.07] border-slate-900/8 dark:border-white/10 hover:bg-white/95 dark:hover:bg-white/[0.1]'
@@ -296,7 +297,7 @@ export function TopBar({
                 onChange={(e) => setUrlValue(e.target.value)}
                 placeholder="Search or enter website name"
                 aria-label="Address bar"
-                className="w-full h-7 bg-transparent text-[13px] font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:font-sans focus:outline-none"
+                className="w-full min-w-0 h-7 bg-transparent text-[13px] font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 placeholder:font-sans focus:outline-none"
               />
             )}
           </form>
@@ -337,7 +338,7 @@ export function TopBar({
           (urlValue.trim() ||
             filteredMatches.bookmarks.length > 0 ||
             filteredMatches.history.length > 0) && (
-            <div className="glass-popover animate-popover absolute left-0 right-0 top-[calc(100%+8px)] rounded-2xl border border-[var(--glass-border)] p-2 z-50">
+            <div className="glass-popover animate-popover absolute left-0 right-0 top-[calc(100%+8px)] rounded-2xl border border-[var(--glass-border)] p-2 z-50 max-h-[60vh] overflow-y-auto aura-scroll">
               {urlValue.trim() && (
                 <button
                   type="button"
@@ -423,8 +424,36 @@ export function TopBar({
           )}
       </div>
 
-      {/* Right toolbar icons */}
-      <div className="relative flex items-center gap-1 shrink-0">
+      {/* Mobile compact actions (Reload + Theme) */}
+      <div className="flex md:hidden items-center gap-0.5 shrink-0">
+        {!isNewTab && (
+          <button
+            type="button"
+            onClick={onReload}
+            title="Reload page"
+            aria-label="Reload page"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-600 dark:text-slate-300 active:bg-slate-900/8 dark:active:bg-white/10 transition-colors cursor-pointer"
+          >
+            <RotateCw className={`w-4 h-4 ${isReloading ? 'animate-spin' : ''}`} />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+          aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+          className="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-600 dark:text-slate-300 active:bg-slate-900/8 dark:active:bg-white/10 transition-colors cursor-pointer"
+        >
+          {theme === 'light' ? (
+            <Moon className="w-4 h-4 text-slate-700" />
+          ) : (
+            <Sun className="w-4 h-4 text-amber-300" />
+          )}
+        </button>
+      </div>
+
+      {/* Right desktop toolbar icons */}
+      <div className="hidden md:flex relative items-center gap-1 shrink-0">
         <button
           type="button"
           onClick={onOpenCommandPalette}
@@ -781,6 +810,7 @@ export function TopBar({
         >
           <Settings className="w-4 h-4" />
         </button>
+      </div>
       </div>
     </header>
   );
