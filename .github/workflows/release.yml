@@ -136,19 +136,67 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android NDK and build tools
+      - name: Configure and verify Android SDK & NDK
         shell: bash
         run: |
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found at $SDK_ROOT"
+            exit 1
+          fi
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ] && [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found in PATH or $SDK_ROOT/cmdline-tools/latest/bin"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "platforms;android-35" "build-tools;35.0.0"
+
+          if [ -d "$SDK_ROOT/ndk" ] && [ -n "$(ls -A "$SDK_ROOT/ndk" 2>/dev/null)" ]; then
+            NDK_VERSION="$(ls -1 "$SDK_ROOT/ndk" | sort -V | tail -n 1)"
+          else
+            NDK_VERSION="27.2.12479018"
+            "$SDKMANAGER" "ndk;$NDK_VERSION"
+          fi
+
+          NDK_PATH="$SDK_ROOT/ndk/$NDK_VERSION"
+          if [ ! -d "$NDK_PATH" ]; then
+            echo "::error::Android NDK directory not found at $NDK_PATH"
+            exit 1
+          fi
+
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "Verified ANDROID_HOME=$SDK_ROOT"
+          echo "Verified NDK_HOME=$NDK_PATH"
+          echo "Verified JAVA_HOME=${JAVA_HOME:-unset}"
 
       - name: Setup Rust stable with Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Verify Rust Android targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          INSTALLED="$(rustup target list --installed)"
+          echo "$INSTALLED"
+          for target in aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android; do
+            if ! grep -qx "$target" <<< "$INSTALLED"; then
+              echo "::error::Missing required Rust Android target: $target"
+              exit 1
+            fi
+          done
 
       - name: Cache Cargo dependencies
         uses: swatinem/rust-cache@v2
@@ -167,19 +215,66 @@ jobs:
       - name: Build web frontend
         run: npm run build
 
-      - name: Initialize Tauri Android project
-        run: npx tauri android init --ci
+      - name: Initialize Tauri Android project if missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -d "src-tauri/gen/android" ]; then
+            echo "src-tauri/gen/android not found; running tauri android init --ci"
+            npx tauri android init --ci --skip-targets-install
+          else
+            echo "src-tauri/gen/android already exists; skipping init"
+          fi
+          chmod +x src-tauri/gen/android/gradlew
+
+          GRADLE_FILE="src-tauri/gen/android/app/build.gradle.kts"
+          if [ -f "$GRADLE_FILE" ]; then
+            COMPILE_SDK="$(grep -Eo 'compileSdk\s*=\s*[0-9]+' "$GRADLE_FILE" | grep -Eo '[0-9]+' | head -n 1 || true)"
+            if [ -n "$COMPILE_SDK" ] && [ ! -d "$ANDROID_HOME/platforms/android-$COMPILE_SDK" ]; then
+              echo "Installing missing platform android-$COMPILE_SDK required by Gradle"
+              SDKMANAGER="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+              "$SDKMANAGER" "platforms;android-$COMPILE_SDK" "build-tools;${COMPILE_SDK}.0.0" || "$SDKMANAGER" "platforms;android-$COMPILE_SDK"
+            fi
+          fi
 
       - name: Build Android debug APK
-        run: npx tauri android build --debug --apk
+        shell: bash
+        env:
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          echo "Using ANDROID_HOME=$ANDROID_HOME"
+          echo "Using NDK_HOME=$NDK_HOME"
+          echo "Using JAVA_HOME=$JAVA_HOME"
+          npx tauri android build --ci --debug --apk
+
+      - name: Verify generated debug APK path
+        id: find_apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Listing all APK files under src-tauri/gen/android:"
+          find src-tauri/gen/android -type f -name "*.apk" -print || true
+          APK_FILES="$(find src-tauri/gen/android/app/build/outputs/apk -type f -name "*.apk" 2>/dev/null || true)"
+          if [ -z "$APK_FILES" ]; then
+            echo "::error::No APK files found in src-tauri/gen/android/app/build/outputs/apk"
+            exit 1
+          fi
+          {
+            echo "apk_paths<<EOF"
+            echo "$APK_FILES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Verified APK artifact paths:"
+          echo "$APK_FILES"
 
       - name: Upload Android APK artifact
-        if: ${{ !cancelled() }}
+        if: ${{ steps.find_apk.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: aura-browser-android-apk
-          if-no-files-found: warn
-          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          path: ${{ steps.find_apk.outputs.apk_paths }}
 
   build-macos:
     name: macOS (DMG & App)
